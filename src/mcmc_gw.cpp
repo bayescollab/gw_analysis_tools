@@ -614,8 +614,10 @@ class MCMC_likelihood_wrapper : public bayesship::probabilityFn {
   }
 };
 
-/*! Copy the checkpoint / resume settings from mod_struct onto the sampler
- * (see MCMC_modification_struct and BayesShip's docs/checkpointing.md)*/
+/*! Copy the checkpoint / resume settings and the sampler seed from mod_struct
+ * onto the sampler (see MCMC_modification_struct and BayesShip's
+ * docs/checkpointing.md). Called before sample(), which seeds the chains' RNGs;
+ * on resume the checkpoint's seed replaces samplerSeed.*/
 static void set_checkpoint_options(bayesship::bayesshipSampler* sampler,
                                    const MCMC_modification_struct* mod_struct) {
   sampler->hotChainHistoryLength = mod_struct->hotChainHistoryLength;
@@ -624,6 +626,7 @@ static void set_checkpoint_options(bayesship::bayesshipSampler* sampler,
   sampler->wallTimeLimitSeconds = mod_struct->wallTimeLimitSeconds;
   sampler->wallTimeMarginSeconds = mod_struct->wallTimeMarginSeconds;
   sampler->handleStopSignals = mod_struct->handleStopSignals;
+  sampler->seed = static_cast<double>(mod_struct->samplerSeed);
 }
 
 /*! \brief Takes in an MCMC checkpoint file and continues the chain

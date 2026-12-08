@@ -120,6 +120,10 @@ struct MCMC_modification_struct {
   double wallTimeMarginSeconds = 120;
   // Catch SIGTERM/SIGUSR1/SIGINT and stop after the current batch.
   bool handleStopSignals = true;
+  // Random number seed of the sampler (bayesshipSampler::seed; chain i's RNG
+  // is seeded with samplerSeed + 101*i). Used by a new run only: a resume
+  // takes the seed from the checkpoint. 1 is BayesShip's default.
+  unsigned long samplerSeed = 1;
 };
 
 struct MCMC_user_param {

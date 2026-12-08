@@ -11,7 +11,9 @@ if(ENABLE_PV3_INIT_ERROR)
 endif()
 set_property(TARGET OBJS PROPERTY  POSITION_INDEPENDENT_CODE ON)
 set_property(TARGET OBJS PROPERTY CXX_STANDARD 23)
-target_link_libraries( OBJS PUBLIC "${LIB_DIRS}" efpe)
+# BayesShip::bayesship here gives the objects BayesShip's include directories (and compile requirements); without
+# it they only compile when BayesShip happens to be installed in a default search path such as /usr/local
+target_link_libraries( OBJS PUBLIC "${LIB_DIRS}" BayesShip::bayesship efpe)
 target_include_directories( OBJS PUBLIC ${INCLUDE_DIRS})
 
 add_library(gwat SHARED $<TARGET_OBJECTS:OBJS> ${HEADER_LIST})

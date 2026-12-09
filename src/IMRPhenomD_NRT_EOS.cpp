@@ -62,9 +62,36 @@ void IMRPhenomD_NRT_EOS<T>::get_m_love(gen_params_base<T>* parameters) {
   Bumpy_EOS_Constructor* bumpy_eos = new Bumpy_EOS_Constructor;
   bumpy_eos->store_EOS_params(parameters);
   bumpy_eos->get_additional_EOS_params();
-  bumpy_eos->construct_EOS();
+
+  try {
+    bumpy_eos->construct_EOS();
+  } catch (const std::exception& exc) {
+    std::cerr << "IMRPhenomD_NRT_EOS::get_m_love failed due to "
+                 "Bumpy_EOS_Constructor::construct_EOS failure. Caught "
+                 "exception was: "
+              << exc.what() << std::endl
+              << "Printing out current passed-in parameters: nb1, nb2 = "
+              << parameters->nbc1 << ", " << parameters->nbc2
+              << ", bump mag = " << parameters->bump_mag
+              << ", bump start = " << parameters->bump_start
+              << "bump width = " << parameters->bump_width << std::endl;
+    std::terminate();
+  } catch (...) {
+    std::cerr << "IMRPhenomD_NRT_EOS::get_m_love failed due to "
+                 "Bumpy_EOS_Constructor::construct_EOS failure. The exception "
+                 "type was not caught."
+              << std::endl
+              << "Printing out current passed-in parameters: nb1, nb2 = "
+              << parameters->nbc1 << ", " << parameters->nbc2
+              << ", bump mag = " << parameters->bump_mag
+              << ", bump start = " << parameters->bump_start
+              << "bump width = " << parameters->bump_width << std::endl;
+    std::terminate();
+  }
+
   ec1 = bumpy_eos->eos.eps_c1;
   ec2 = bumpy_eos->eos.eps_c2;
+
   // Interpolated pressure in terms of epsilon
   Interpolation* p_of_e =
       new Interpolation(static_cast<const gsl_interp_type*>(gsl_interp_steffen),
@@ -72,26 +99,52 @@ void IMRPhenomD_NRT_EOS<T>::get_m_love(gen_params_base<T>* parameters) {
   delete bumpy_eos;
 
   // Get observable values
-  ObservablesIntegrator* integrator =
-      new ObservablesIntegrator(*p_of_e, ec1, ec2);
-  bool CurvatureCheck;
+  try {
+    bool CurvatureCheck;
 
-  integrator->integrate_for_observables(observables1, observables2,
-                                        CurvatureCheck);
+    ObservablesIntegrator* integrator =
+        new ObservablesIntegrator(*p_of_e, ec1, ec2);
 
-  delete integrator;
+    integrator->integrate_for_observables(observables1, observables2,
+                                          CurvatureCheck);
+
+    delete integrator;
+
+    /* // Check if curvature is valid
+    if (CurvatureCheck) {
+      std::cout << "This curvature... is bad. Sobs." << std::endl;
+    } */
+
+    // Store observables into parameters structure
+    parameters->mass1 = observables1[1];
+    parameters->mass2 = observables2[1];
+    parameters->tidal1 = observables1[2];
+    parameters->tidal2 = observables2[2];
+
+  } catch (const std::exception& exc) {
+    std::cerr << "IMRPhenomD_NRT_EOS::get_m_love failed due to "
+                 "ObservablesIntegrator failure. Caught exception was: "
+              << exc.what() << std::endl
+              << "Printing out current passed-in parameters: nb1, nb2 = "
+              << parameters->nbc1 << ", " << parameters->nbc2
+              << ", bump mag = " << parameters->bump_mag
+              << ", bump start = " << parameters->bump_start
+              << "bump width = " << parameters->bump_width << std::endl;
+    std::terminate();
+  } catch (...) {
+    std::cerr
+        << "IMRPhenomD_NRT_EOS::get_m_love failed due to ObservablesIntegrator "
+           "failure. The exception type was not caught."
+        << std::endl
+        << "Printing out current passed-in parameters: nb1, nb2 = "
+        << parameters->nbc1 << ", " << parameters->nbc2
+        << ", bump mag = " << parameters->bump_mag
+        << ", bump start = " << parameters->bump_start
+        << "bump width = " << parameters->bump_width << std::endl;
+    std::terminate();
+  }
+
   delete p_of_e;
-
-  /* // Check if curvature is valid
-  if (CurvatureCheck) {
-    std::cout << "This curvature... is bad. Sobs." << std::endl;
-  } */
-
-  // Store observables into parameters structure
-  parameters->mass1 = observables1[1];
-  parameters->mass2 = observables2[1];
-  parameters->tidal1 = observables1[2];
-  parameters->tidal2 = observables2[2];
 }
 
 // Because GWAT hates me (DON'T REMOVE THIS THE COMPILER WILL FAIL TO FIND THE
@@ -130,15 +183,15 @@ void EOS_Constructor::get_crust(std::string EoS_filepath,
   read_csv(EoS_filepath, EoS_Table, ',', true);
 
   // Convert units to MeV
-  std::transform(EoS_Table.at(nb_header).begin(), EoS_Table.at(nb_header).end(),
-                 EoS_Table.at(nb_header).begin(),
+  std::transform(EoS_Table[nb_header].begin(), EoS_Table[nb_header].end(),
+                 EoS_Table[nb_header].begin(),
                  std::bind(&EOS_Constructor::convert_fm3_to_MeV, this,
                            std::placeholders::_1));
 
   // Store table information
-  crust.pressure = EoS_Table.at(pressure_header);
-  crust.epsilon = EoS_Table.at(epsilon_header);
-  crust.nb = EoS_Table.at(nb_header);
+  crust.pressure = EoS_Table[pressure_header];
+  crust.epsilon = EoS_Table[epsilon_header];
+  crust.nb = EoS_Table[nb_header];
   convert_crust_to_cs2();
   // Store interpolation object for the speed of sound squared
   crust_cs2_of_nb.initialize(
@@ -210,13 +263,13 @@ void EOS_Constructor::convert_crust_to_cs2() {
  * @brief Convert speed of sound squared values to pressure and energy density
  * values.
  *
- * @param start_index Starting index for the baryon number density
+ * @param start_index Index of the first injected (non-crust) point
  */
 void EOS_Constructor::convert_cs2_to_eos(std::size_t start_index) {
   // Get starting points for integration
-  double nb = eos.nb.at(start_index - 1);
-  double pressure = crust.pressure.at(start_index - 1);
-  double epsilon = crust.epsilon.at(start_index - 1);
+  double nb = eos.nb[start_index - 1];
+  double pressure = crust.pressure[start_index - 1];
+  double epsilon = crust.epsilon[start_index - 1];
 
   // Copy existing crust data
   eos.pressure.insert(eos.pressure.begin(), crust.pressure.begin(),
@@ -307,17 +360,6 @@ void Bumpy_EOS_Constructor::get_additional_EOS_params() {
  * a given set of parameters.
  */
 void Bumpy_EOS_Constructor::construct_EOS() {
-  // Check for valid inputs
-  if (eos_params.max_nb > crust.nb.back()) {
-    throw std::invalid_argument(
-        "Encountered central baryon number density greater than the max value "
-        "given in the EOS table. Aborting.");
-  } else if (eos_params.bump_start <= convert_nsat_to_MeV(0.5)) {
-    throw std::invalid_argument(
-        "Encountered bump that starts below valid "
-        "interpolation for SLy EoS tables. Aborting.");
-  }
-
   // Build bump in the speed of sound
   build_cs2_one_quad_bump();
   // Convert speed of sound bump to pressure and epsilon values.
@@ -325,7 +367,6 @@ void Bumpy_EOS_Constructor::construct_EOS() {
 
   // Get central epsilon values
   Interpolation* e_of_nb = new Interpolation;
-
   e_of_nb->initialize(static_cast<const gsl_interp_type*>(gsl_interp_steffen),
                       eos.nb, eos.epsilon);
   eos.eps_c1 = e_of_nb->yofx(eos_params.nbc1);
@@ -333,8 +374,7 @@ void Bumpy_EOS_Constructor::construct_EOS() {
   delete e_of_nb;
 }
 
-/* --------------------------- Protected Functions --------------------------
- */
+/* -------------------------- Protected Functions ------------------------- */
 
 /**
  * @brief Interpolates the baryon number density and calculates the expected
@@ -349,77 +389,87 @@ void Bumpy_EOS_Constructor::construct_EOS() {
  * outside of this range.
  */
 void Bumpy_EOS_Constructor::build_cs2_one_quad_bump() {
-  // Define maximum nb value to build to
+  // Define maximum nb value to build to (overall and for the table)
   const double max_interp = eos_params.max_nb + 100;
+  const double max_table_value =
+      std::min(eos_params.max_nb, eos_params.bump_start);
+
+  // Define step counts for each section of the bump
+  /* NOTE: I am currently in the process of rewriting the util files in a
+   * different branch, including adding an integration util file. I am looking
+   * at adding algorithms for choosing dynamic step sizes, in which case I will
+   * replace these arbitrary choices.*/
+  const int steps_before_bump = 10;
+  const int max_bump_steps = 1000;
+  const int steps_plat = 100;
+  int total_max_steps = steps_before_bump + max_bump_steps + steps_plat;
+
+  // Reserve maximum space the vectors may need
+  eos.nb.reserve(crust.nb.size() + total_max_steps);
+  eos.cs2.reserve(crust.cs2.size() + total_max_steps);
+
   // Grab index at which to stop using the table of crust values
-  double max_table_value = std::min(max_interp, eos_params.bump_start);
-  injection_index = std::distance(
-      crust.nb.begin(),
-      std::lower_bound(crust.nb.begin(), crust.nb.end(), max_table_value));
-  // Copy crust table values prior to the bumpy
+  auto table_iterator =
+      std::lower_bound(crust.nb.begin(), crust.nb.end(), max_table_value);
+  injection_index = std::distance(crust.nb.begin(), table_iterator);
+
+  // Copy crust table values prior to the bump
   eos.nb.insert(eos.nb.end(), crust.nb.begin(),
                 crust.nb.begin() + injection_index);
   eos.cs2.insert(eos.cs2.end(), crust.cs2.begin(),
                  crust.cs2.begin() + injection_index);
 
+  // Check if the bump will be seen. If not, just use the crust
+  if (eos_params.max_nb <= eos_params.bump_start) {
+    eos.nb.push_back(*table_iterator);
+    eos.cs2.push_back(crust.cs2[injection_index]);
+    injection_index += 1;
+    return;
+  }
+
+  /* --------------------------------------- */
   // Interpolate up to the bump from the table
-  if ((eos.nb.back() < eos_params.bump_start) &&
-      (eos.nb.back() < eos_params.max_nb)) {
-    // Get the last saved baryon number density
-    double nb = eos.nb.back();
-    // Define interpolation step count and size
-    int steps_before_bump = 10;
-    double nb_step_before_bump = (max_table_value - nb) / steps_before_bump;
 
-    // Reserve space for vectors
-    eos.nb.reserve(eos.nb.size() + steps_before_bump);
-    eos.cs2.reserve(eos.cs2.size() + steps_before_bump);
+  // Get the last used nb from the table
+  double nb = eos.nb.back();
 
-    // Interpolate baryon number density and cs^2
-    std::generate_n(std::back_inserter(eos.nb), steps_before_bump,
-                    [&]() { return nb += nb_step_before_bump; });
-    std::transform(eos.nb.end() - steps_before_bump, eos.nb.end(),
-                   std::back_inserter(eos.cs2),
-                   [](double nb) { return crust_cs2_of_nb.yofx(nb); });
-  }
+  // Define interpolation step count and size
+  double nb_step_before_bump = (eos_params.bump_start - nb) / steps_before_bump;
 
-  // Calculate values during the bump
-  if ((eos.nb.back() < eos_params.bump_end) &&
-      (eos.nb.back() < eos_params.max_nb)) {
-    // Get the last saved baryon number density
-    double nb = eos.nb.back();
-    // Define the maximum value to interpolate to
-    double max_bump_value = std::min(eos_params.bump_end, max_interp);
-    // Define interpolation step count and size
-    int steps_bump = 1000;
-    double nb_bump_step = (max_bump_value - nb) / steps_bump;
+  // Interpolate baryon number density and cs^2
+  std::generate_n(std::back_inserter(eos.nb), steps_before_bump,
+                  [&]() { return nb += nb_step_before_bump; });
+  std::transform(eos.nb.end() - steps_before_bump, eos.nb.end(),
+                 std::back_inserter(eos.cs2),
+                 [](double nb) { return crust_cs2_of_nb.yofx(nb); });
 
-    // Reserve space for vectors
-    eos.nb.reserve(eos.nb.size() + steps_bump);
-    eos.cs2.reserve(eos.cs2.size() + steps_bump);
+  /* --------------------------- */
+  // Calculate Values for the Bump
 
-    // Interpolate baryon number density
-    std::generate_n(std::back_inserter(eos.nb), steps_bump,
-                    [&]() { return nb += nb_bump_step; });
-    // Calculate cs2 values
-    std::transform(
-        eos.nb.end() - steps_bump, eos.nb.end(), std::back_inserter(eos.cs2),
-        [get_quadratic_bump_point =
-             &Bumpy_EOS_Constructor::get_quadratic_bump_point,
-         this](double nb) { return this->get_quadratic_bump_point(nb); });
-  }
+  // Define the maximum value to interpolate to
+  const double max_bump_value = std::min(eos_params.bump_end, max_interp);
 
+  // Define interpolation step count and size
+  // Take ideal step count of 1000 steps for the *entire width*
+  int steps_bump =
+      std::ceil((max_bump_value - nb) / (eos_params.bump_width / 1000));
+  double nb_bump_step = (max_bump_value - nb) / steps_bump;
+
+  // Interpolate baryon number density
+  std::generate_n(std::back_inserter(eos.nb), steps_bump,
+                  [&]() { return nb += nb_bump_step; });
+  // Calculate cs2 values
+  std::transform(
+      eos.nb.end() - steps_bump, eos.nb.end(), std::back_inserter(eos.cs2),
+      [get_quadratic_bump_point =
+           &Bumpy_EOS_Constructor::get_quadratic_bump_point,
+       this](double nb) { return this->get_quadratic_bump_point(nb); });
+
+  /* ---------------------------------- */
   // Insert plateau values once bump ends
-  if (eos.nb.back() < eos_params.max_nb) {
-    // Get the last saved baryon number density
-    double nb = eos.nb.back();
-    // Define interpolation step count and size
-    int steps_plat = 100;
+  if (eos_params.bump_end <= eos_params.max_nb) {
+    // Define interpolation step size
     double nb_plat_step = (max_interp - nb) / steps_plat;
-
-    // Reserve space for vectors
-    eos.nb.reserve(eos.nb.size() + steps_plat);
-    eos.cs2.reserve(eos.cs2.size() + steps_plat);
 
     // Interpolate baryon number density
     std::generate_n(std::back_inserter(eos.nb), steps_plat,
@@ -473,6 +523,12 @@ double Bumpy_EOS_Constructor::get_quadratic_bump_point(const double& nb) {
     cs2 = (1 / width_2) * (constant_terms - func_root);
   } else {
     cs2 = (1 / width_2) * (constant_terms + func_root);
+  }
+
+  if (std::isnan(cs2) || (cs2 < 0) || (cs2 > 1)) {
+    throw std::invalid_argument(
+        "Bumpy_EOS_Constructor::get_quadratic_bump_point returned an improper "
+        "value (NaN, < 0, or > 1).");
   }
 
   return cs2;
@@ -712,43 +768,56 @@ void ObservablesIntegrator::integrate_for_eos_of_h(Interpolation& p_of_e,
   std::vector<double> pressure;
   std::vector<double> enthalpy;
 
-  // Set starting values
-  double e = 0;
-  double p = 0;
-  double h = 0;
-
-  // Add starting values to vectors
-  epsilon.push_back(e);
-  pressure.push_back(p);
-  enthalpy.push_back(h);
-
   // Set step value and end value for integration
-  const double e_stop = std::max(ec_1, ec_2);
-  double delta_e = 0.1;
+  const double e_max = p_of_e.domain_max();
+  const int step_count = 1000;
+  const double delta_e = e_max / step_count;
 
-  // Integrate until e_stop
-  while (e < e_stop) {
-    if (e + delta_e > e_stop) {
-      delta_e = e_stop - e;
-      // Exit if delta_e is too small to proceed
-      if (delta_e < 1e-6) {
-        break;
-      }
-    }
+  // Reserve space for vectors
+  epsilon.reserve(step_count + 1);
+  pressure.reserve(step_count + 1);
+  enthalpy.reserve(step_count + 1);
 
-    // Calculate needed step in enthalpy
-    double delta_h = delta_e * calculate_dh_of_de(e + delta_e, p_of_e);
+  // Set starting value in enthalpy
+  double e = 0;
 
-    // Take a step in the EoS
-    e += delta_e;
-    p = p_of_e.yofx(e);
-    h += delta_h;
+  // Add starting value to vectors
+  epsilon.push_back(e);
+  pressure.push_back(e);
+  enthalpy.push_back(e);
 
-    // Add *adimensionalized* values to vectors
-    epsilon.push_back(convert_dimensions(e, "MeV/fm^3", true));
-    pressure.push_back(convert_dimensions(p, "MeV/fm^3", true));
-    enthalpy.push_back(h);
-  }
+  /*NOTE: I am currently in the process of rewriting the util files in a
+   * different branch. I'm looking at adding pre-defined algorithms for
+   * integration, in which case this integration will be replaced. */
+
+  // Calculate epsilon values
+  std::generate_n(std::back_inserter(epsilon), step_count,
+                  [&]() { return e += delta_e; });
+
+  // Calculate pressure values
+  std::transform(epsilon.begin() + 1, epsilon.end(),
+                 std::back_inserter(pressure),
+                 [&p_of_e](double eps) { return p_of_e.yofx(eps); });
+  // Calculate enthalpy values
+  std::transform(
+      epsilon.cbegin() + 1, epsilon.cend(), std::back_inserter(enthalpy),
+      [calculate_dh_of_de = &ObservablesIntegrator::calculate_dh_of_de, this,
+       &delta_e, &p_of_e, &enthalpy](double eps) {
+        return (enthalpy.back() +
+                delta_e * this->calculate_dh_of_de(eps, p_of_e));
+      });
+
+  // Adimensionalize pressure and epsilon
+  std::transform(
+      epsilon.cbegin(), epsilon.cend(), epsilon.begin(),
+      [convert_dimensions = &ObservablesIntegrator::convert_dimensions,
+       this](double eps) {
+        return this->convert_dimensions(eps, "MeV/fm^3", true);
+      });
+  std::transform(
+      pressure.cbegin(), pressure.cend(), pressure.begin(),
+      [convert_dimensions = &ObservablesIntegrator::convert_dimensions, this](
+          double p) { return this->convert_dimensions(p, "MeV/fm^3", true); });
 
   // Define interpolations
   e_of_h.initialize(static_cast<const gsl_interp_type*>(gsl_interp_steffen),
@@ -830,6 +899,11 @@ void ObservablesIntegrator::evaluate_ODE_at_point(double h,
  * @param h Step size for the rk4 routine
  */
 void ObservablesIntegrator::rk4(double& t, Eigen::Vector3d& y, double h) {
+  /*NOTE: I am currently in the process of rewriting the util files in a
+   * different branch. I am working on adding a integration_utils file, where
+   * this will be moved to with an associated class. Its implementation here
+   * will also be replaced with a dynamic step RKF45 algorithm. */
+
   // Calculate step size fractions
   const double h_6 = h / 6.0;
   const double h_2 = h / 2.0;
@@ -875,7 +949,8 @@ double ObservablesIntegrator::convert_dimensions(double value, std::string unit,
   } else {
     std::cerr << "Unsupported unit type passed to "
                  "ObservablesIntegrator::adimensionalize. Returning "
-                 "unconverted value. \n";
+                 "unconverted value."
+              << std::endl;
     conversion_factor = 1;
   }
 
@@ -895,13 +970,65 @@ double ObservablesIntegrator::convert_dimensions(double value, std::string unit,
 /*                       Interpolation Class Functions                      */
 /* ------------------------------------------------------------------------ */
 
+/*NOTE: I am currently in the process of rewriting the util files in a
+ * different branch. I am working on adding a integration_utils file, which this
+ * class will be moved to. */
+
 /* --------------------------- Public Functions --------------------------- */
 
-// Constructors
+// Constructor
 
 Interpolation::Interpolation(const gsl_interp_type* interp_type,
                              std::vector<double> x, std::vector<double> y) {
   initialize(interp_type, x, y);
+}
+
+/**
+ * @brief Function to initialize the GSL splines for interpolation
+ *
+ * @param interp_type
+ * @param x
+ * @param y
+ */
+void Interpolation::initialize(const gsl_interp_type* interp_type,
+                               std::vector<double> x, std::vector<double> y) {
+  type = interp_type;
+
+  // Size of the independent variable vector
+  size = x.size();
+
+  // Valid domain and range limits
+  auto domain_iters = std::minmax_element(x.begin(), x.end());
+  domain = {*domain_iters.first, *domain_iters.second};
+  auto range_iters = std::minmax_element(y.begin(), y.end());
+  range = {*range_iters.first, *range_iters.second};
+
+  // Allocating GSL interpolation accelerator
+  acc = gsl_interp_accel_alloc();
+  if (!acc) {
+    std::cerr << "Failed to allocate memory for GSL accelerator." << std::endl;
+    throw std::bad_alloc();
+  }
+
+  // Allocating GSL spline of specified type and size
+  spline = gsl_spline_alloc(type, size);
+
+  // Initializing GSL spline with given data points (x, y) and size
+  gsl_spline_init(spline, x.data(), y.data(), size);
+
+  int status = gsl_spline_init(spline, x.data(), y.data(), size);
+  if (status != GSL_SUCCESS) {
+    std::cerr << "GSL error code: " << status << " invoked.";
+    if (status == GSL_EINVAL) {
+      throw std::invalid_argument(
+          "Invalid data passed to create GSL spline object.");
+    } else if (status == GSL_ENOMEM) {
+      std::cerr << "Failed to allocate memory for GSL spline." << std::endl;
+      throw std::bad_alloc();
+    } else {
+      throw std::logic_error("GSL spline encountered a domain or range error.");
+    }
+  }
 }
 
 Interpolation::Interpolation() {}
@@ -920,15 +1047,26 @@ Interpolation::~Interpolation() { free(); }
  * @return double
  */
 double Interpolation::yofx(double x) {
-  double result;
-
   if (std::isnan(x)) {
     throw std::invalid_argument(
-        "A NaN value was passed to an Interpolation object. Aborting to "
-        "prevent a segmentation fault.");
+        "Interpolation::yofx was passed NaN value for evaluation.");
   }
 
-  result = gsl_spline_eval(spline, x, acc);
+  // Forcibly clamp values to range within given precision
+  if (abs(x - domain[1]) < accepted_epsilon) {
+    x = domain[1];
+  }
+  if (abs(x - domain[0]) < accepted_epsilon) {
+    x = domain[0];
+  }
+
+  double result = gsl_spline_eval(spline, x, acc);
+
+  if (std::isnan(result)) {
+    throw std::out_of_range(
+        "Interpolation::yofx returned NaN value, due to uncaught out_of_range "
+        "exception.");
+  }
 
   return result;
 }
@@ -940,68 +1078,69 @@ double Interpolation::yofx(double x) {
  * @return double
  */
 double Interpolation::dyofx(double x) {
-  double result;
-
   if (std::isnan(x)) {
     throw std::invalid_argument(
-        "A NaN value was passed to an Interpolation object. Aborting to "
-        "prevent a segmentation fault.");
+        "Interpolation::yofx was passed NaN value for evaluation.");
   }
 
-  result = gsl_spline_eval_deriv(spline, x, acc);
+  // Forcibly clamp values to range within given precision
+  if (abs(x - domain[1]) < accepted_epsilon) {
+    x = domain[1];
+  }
+  if (abs(x - domain[0]) < accepted_epsilon) {
+    x = domain[0];
+  }
+
+  double result = gsl_spline_eval_deriv(spline, x, acc);
+
+  if (std::isnan(result)) {
+    throw std::out_of_range(
+        "Interpolation::yofx returned NaN value, due to uncaught out_of_range "
+        "exception.");
+  }
 
   return result;
 }
 
 /**
- * @brief Function to initialize the GSL splines for interpolation
- *
- * @param interp_type
- * @param x
- * @param y
- */
-void Interpolation::initialize(const gsl_interp_type* interp_type,
-                               std::vector<double> x, std::vector<double> y) {
-  type = interp_type;
-  // Size of the independent variable vector
-  size = x.size();
-
-  // Allocating GSL interpolation accelerator
-  acc = gsl_interp_accel_alloc();
-  if (!acc) {
-    std::cerr << "Failed to allocate memory for GSL accelerator.\n";
-    throw std::bad_alloc();
-  }
-
-  // Allocating GSL spline of specified type and size
-  spline = gsl_spline_alloc(type, size);
-
-  // Initializing GSL spline with given data points (x, y) and size
-  gsl_spline_init(spline, x.data(), y.data(), size);
-
-  int status = gsl_spline_init(spline, x.data(), y.data(), size);
-  if (status != GSL_SUCCESS) {
-    std::cerr << "GSL error code: " << status << " invoked.";
-    if (status == GSL_EINVAL) {
-      throw std::invalid_argument(
-          "Invalid data passed to create GSL spline object.");
-    } else if (status == GSL_ENOMEM) {
-      std::cerr << "Failed to allocate memory for GSL accelerator.\n";
-      throw std::bad_alloc();
-    } else {
-      throw std::logic_error("GSL spline encountered a domain or range error.");
-    }
-  }
-}
-
-/**
  * @brief Function to release memory of spline and accelerator
- *
  */
 void Interpolation::free() {
   gsl_spline_free(spline);
   gsl_interp_accel_free(acc);
 }
+
+/**
+ * @brief Returns maximum value of the domain of the original uninterpolated
+ * data.
+ *
+ * @return double
+ */
+double Interpolation::domain_max() { return domain[1]; }
+
+/**
+ * @brief Returns minimum value of the domain of the original uninterpolated
+ * data.
+ *
+ * @return double
+ */
+double Interpolation::domain_min() { return domain[0]; }
+
+/**
+ * @brief Returns maximum value of the range of the original uninterpolated
+ * data.
+ *
+ * @return double
+ */
+double Interpolation::range_max() { return range[1]; }
+
+/**
+ * @brief Returns minimum value of the range of the original uninterpolated
+ * data.
+ *
+ * @return double
+ */
+double Interpolation::range_min() { return range[0]; }
 
 /* ------------------------------------------------------------------------ */
 /*                                End of File                               */

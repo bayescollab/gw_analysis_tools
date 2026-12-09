@@ -47,7 +47,22 @@ class Interpolation {
   double yofx(double x);
   double dyofx(double x);
 
+  // Get limits of domain and range
+  double domain_max();
+  double domain_min();
+  double range_max();
+  double range_min();
+
+  // Get size of interpolated data
+  double data_size();
+
  protected:
+  // Set precision acceptibility for clamping values
+  const double accepted_epsilon = 1e-8;
+  // Store domain and range limits, as well as y value at domain limits
+  std::array<double, 2> domain;
+  std::array<double, 2> range;
+
   // GSL-type variables for interpolation
   gsl_interp_accel* acc;
   gsl_spline* spline;

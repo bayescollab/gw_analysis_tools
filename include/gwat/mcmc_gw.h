@@ -103,7 +103,13 @@ struct MCMC_modification_struct {
   // ---- Checkpoint / resume settings ----
   // Passed to the bayesshipSampler members of the same name; the defaults
   // match BayesShip's. See docs/checkpointing.md in BayesShip.
-  // Recent steps each hot chain keeps in memory and in every checkpoint
+  // Rows in each hot chain's thinned archive of its whole sampling history
+  // (coldOnlyStorage, non-RJ only), which differential evolution and the GMM
+  // learn from; saved with every checkpoint. 0 turns it off (then
+  // hotChainHistoryLength applies). See docs/hot_chain_history.md in BayesShip.
+  int hotChainArchiveSize = 0;
+  // WINDOW-LEGACY (see BayesShip docs/hot_chain_history.md): recent steps each
+  // hot chain keeps in memory and in every checkpoint when the archive is off
   // (coldOnlyStorage, non-RJ only). 0 keeps the full history and saves none.
   int hotChainHistoryLength = 2000;
   // Complete checkpoint generations kept on disk.

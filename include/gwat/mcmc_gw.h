@@ -44,6 +44,7 @@ struct GWModel {
   bool active() const { return param_map != nullptr && likelihood != nullptr; }
 };
 
+// TODO: Do these need to be global?
 static bool mcmc_intrinsic;
 static bool mcmc_save_waveform;
 
@@ -105,13 +106,10 @@ struct MCMC_modification_struct {
   // match BayesShip's. See docs/checkpointing.md in BayesShip.
   // Rows in each hot chain's thinned archive of its whole sampling history
   // (coldOnlyStorage, non-RJ only), which differential evolution and the GMM
-  // learn from; saved with every checkpoint. 0 turns it off (then
-  // hotChainHistoryLength applies). See docs/hot_chain_history.md in BayesShip.
-  int hotChainArchiveSize = 0;
-  // WINDOW-LEGACY (see BayesShip docs/hot_chain_history.md): recent steps each
-  // hot chain keeps in memory and in every checkpoint when the archive is off
-  // (coldOnlyStorage, non-RJ only). 0 keeps the full history and saves none.
-  int hotChainHistoryLength = 2000;
+  // learn from; saved with every checkpoint. 0 turns it off (hot chains then
+  // keep their full history in memory, but unsaved). See
+  // docs/hot_chain_history.md in BayesShip.
+  int hotChainArchiveSize = 10000;
   // Complete checkpoint generations kept on disk.
   int checkpointGenerationsToKeep = 2;
   // On resume, the re-evaluated log likelihood/prior of every chain must match

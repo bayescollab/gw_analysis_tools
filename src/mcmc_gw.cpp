@@ -621,7 +621,6 @@ class MCMC_likelihood_wrapper : public bayesship::probabilityFn {
 static void set_checkpoint_options(bayesship::bayesshipSampler* sampler,
                                    const MCMC_modification_struct* mod_struct) {
   sampler->hotChainArchiveSize = mod_struct->hotChainArchiveSize;
-  sampler->hotChainHistoryLength = mod_struct->hotChainHistoryLength;  // WINDOW-LEGACY
   sampler->checkpointGenerationsToKeep = mod_struct->checkpointGenerationsToKeep;
   sampler->resumeValueRelTol = mod_struct->resumeValueRelTol;
   sampler->wallTimeLimitSeconds = mod_struct->wallTimeLimitSeconds;

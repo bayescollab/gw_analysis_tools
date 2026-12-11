@@ -49,8 +49,8 @@ class Likelihood {
 /// create_coherent_GW_detection_reuse_wf.
 class CoherentBareLikelihood : public Likelihood {
  private:
-  const Quadrature& quad;
   const std::vector<IfoData>& ifos_;
+  const Quadrature& quad;
   const WaveformGenerator& waveform_generator_;
   const double f_ref_, gmst_;
   const bool equatorial_orientation_, horizon_coord_;

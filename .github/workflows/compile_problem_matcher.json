@@ -1,7 +1,7 @@
 {
     "problemMatcher": [
         {
-            "owner": "BuildTestingYOOOO",
+            "owner": "Compile Test",
             "pattern": [
                 {
                     "regexp": "^(.+)/opt/(.+):(\\d+):(\\d+):\\s(warning|error):\\s(.+)",

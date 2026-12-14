@@ -40,7 +40,7 @@ jobs:
             cmake -DCMAKE_INSTALL_PREFIX=/usr/local ../ && \
             make -j 4 && make install
           " 2>&1 | tee build.log
-      - name: Check for Annotations
+      - name: Check for Warnings
         env:
           REPO: ${{github.repository}}
           RUN_ID: ${{job.check_run_id}}

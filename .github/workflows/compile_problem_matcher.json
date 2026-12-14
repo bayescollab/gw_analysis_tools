@@ -1,0 +1,17 @@
+{
+    "problemMatcher": [
+        {
+            "owner": "Compile Test",
+            "pattern": [
+                {
+                    "regexp": "^(.+)/opt/(.+):(\\d+):(\\d+):\\s(warning|error):\\s(.+)",
+                    "file": 2,
+                    "line": 3,
+                    "column": 4,
+                    "severity": 5,
+                    "message": 6
+                }
+            ]
+        }
+    ]
+}

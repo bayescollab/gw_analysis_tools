@@ -48,7 +48,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
 
-          num_warnings=$(grep -E -c "^/opt/.+:[0-9]+:[0-9]+: +warning:+ (.+)" build.log || true)
+          num_warnings=$(grep -E -c "^(.+)/opt/.+:[0-9]+:[0-9]+: +warning:+ (.+)" build.log || true)
           echo "Warnings: $num_warnings"
 
           if (( num_warnings > 0 )); then
